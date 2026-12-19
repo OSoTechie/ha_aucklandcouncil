@@ -1,6 +1,7 @@
 """Constants for the Auckland Council integration."""
 
 import re
+from urllib.parse import urlsplit
 
 DOMAIN = "aucklandcouncil"
 DEFAULT_NAME = "Auckland Council"
@@ -12,8 +13,33 @@ STORAGE_VERSION = 1
 # Configuration keys
 CONF_PROPERTY_ID = "property_id"
 CONF_COLLECTION_TIME = "collection_time"
-CONF_PROXY_URL = "proxy_url"
-CONF_PROXY_TOKEN = "proxy_token"
+CONF_SOCKS5_URL = "socks5_url"
+CONF_SOCKS5_USERNAME = "socks5_username"
+CONF_SOCKS5_PASSWORD = "socks5_password"
+
+
+def parse_socks5_url(url: str) -> tuple[str, int]:
+    """Parse a SOCKS5 proxy URL without embedded credentials."""
+    try:
+        proxy = urlsplit(url)
+        hostname = proxy.hostname
+        port = proxy.port
+        if (
+            proxy.scheme != "socks5"
+            or not hostname
+            or not port
+            or proxy.username is not None
+            or proxy.password is not None
+            or proxy.path
+            or proxy.query
+            or proxy.fragment
+            or any(char.isspace() for char in url)
+        ):
+            raise ValueError("Invalid SOCKS5 proxy URL")
+    except ValueError as err:
+        raise ValueError("Invalid SOCKS5 proxy URL") from err
+    return hostname, port
+
 
 # Property ID validation
 PROPERTY_ID_MIN_LENGTH = 5

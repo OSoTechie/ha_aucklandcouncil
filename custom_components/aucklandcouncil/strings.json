@@ -3,21 +3,23 @@
     "step": {
       "user": {
         "title": "Auckland Council Collection Schedule",
-        "description": "Configure Auckland Council rubbish collection information.\n\nTo find your Property ID, search for your address on the Auckland Council collection days page. The Assessment Number shown in the results is your Property ID.\n\nOptional custom proxy: These settings are only for the private proxy service built for this integration, and require separately provided access. No public proxy service is available. Standard HTTP/HTTPS forward proxies are not supported. Leave both fields blank to connect directly to Auckland Council.",
+        "description": "Configure Auckland Council rubbish collection information.\n\nTo find your Property ID, search for your address on the Auckland Council collection days page. The Assessment Number shown in the results is your Property ID.\n\nOptional SOCKS5 proxy: Enter a proxy URL and, if required, its username and password. Leave the proxy fields blank to connect directly. These settings apply only to this integration.",
         "data": {
           "property_id": "Property ID (Assessment Number)",
           "collection_time": "Collection Time (HH:MM format, e.g., 07:00)",
-          "proxy_url": "Custom proxy URL (optional)",
-          "proxy_token": "Custom proxy token (required with custom proxy URL)"
+          "socks5_url": "SOCKS5 proxy URL (e.g., socks5://192.168.1.10:1080)",
+          "socks5_username": "SOCKS5 username (optional)",
+          "socks5_password": "SOCKS5 password (optional)"
         }
       }
     },
     "error": {
       "invalid_property_id": "Property ID (Assessment Number) must be a number between 5 and 15 digits",
       "invalid_time_format": "Time must be in HH:MM format (e.g., 07:00)",
-      "proxy_token_required": "A custom proxy token is required when a custom proxy URL is set",
-      "proxy_url_required": "A custom proxy URL is required when a custom proxy token is set",
-      "invalid_proxy_url": "Custom proxy URL must start with https:// or http://"
+      "invalid_socks5_url": "Enter a SOCKS5 URL with a host and port, without credentials or a path",
+      "socks5_url_required": "A SOCKS5 URL is required when credentials are set",
+      "socks5_password_required": "A SOCKS5 password is required when a username is set",
+      "socks5_username_required": "A SOCKS5 username is required when a password is set"
     },
     "abort": {
       "already_configured": "Property is already configured"
@@ -27,19 +29,21 @@
     "step": {
       "init": {
         "title": "Auckland Council Options",
-        "description": "Adjust settings for your Auckland Council integration.\n\nOptional custom proxy: These settings are only for the private proxy service built for this integration, and require separately provided access. No public proxy service is available. Standard HTTP/HTTPS forward proxies are not supported. Leave both fields blank to connect directly to Auckland Council.",
+        "description": "Adjust settings for your Auckland Council integration.\n\nOptional SOCKS5 proxy: Enter a proxy URL and, if required, its username and password. Leave the proxy fields blank to connect directly. These settings apply only to this integration.",
         "data": {
           "collection_time": "Collection Time (HH:MM format, e.g., 07:00)",
-          "proxy_url": "Custom proxy URL (optional)",
-          "proxy_token": "Custom proxy token (required with custom proxy URL)"
+          "socks5_url": "SOCKS5 proxy URL (e.g., socks5://192.168.1.10:1080)",
+          "socks5_username": "SOCKS5 username (optional)",
+          "socks5_password": "SOCKS5 password (optional)"
         }
       }
     },
     "error": {
       "invalid_time_format": "Time must be in HH:MM format (e.g., 07:00)",
-      "proxy_token_required": "A custom proxy token is required when a custom proxy URL is set",
-      "proxy_url_required": "A custom proxy URL is required when a custom proxy token is set",
-      "invalid_proxy_url": "Custom proxy URL must start with https:// or http://"
+      "invalid_socks5_url": "Enter a SOCKS5 URL with a host and port, without credentials or a path",
+      "socks5_url_required": "A SOCKS5 URL is required when credentials are set",
+      "socks5_password_required": "A SOCKS5 password is required when a username is set",
+      "socks5_username_required": "A SOCKS5 username is required when a password is set"
     }
   }
 }

@@ -8,6 +8,8 @@ import re
 from datetime import datetime, timedelta
 from typing import Any
 
+from aiohttp import ClientSession
+from aiohttp_socks import ProxyConnector, ProxyType
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -36,6 +38,7 @@ from .const import (
     REQUEST_HEADERS,
     STORAGE_KEY,
     STORAGE_VERSION,
+    parse_socks5_url,
     validate_property_id,
 )
 
@@ -89,8 +92,9 @@ class AucklandCouncilDataUpdateCoordinator(DataUpdateCoordinator):
         hass: HomeAssistant,
         property_id: str,
         collection_time: str,
-        proxy_url: str = "",
-        proxy_token: str = "",
+        socks5_url: str = "",
+        socks5_username: str = "",
+        socks5_password: str = "",
     ) -> None:
         """Initialize."""
         if not validate_property_id(property_id):
@@ -101,8 +105,9 @@ class AucklandCouncilDataUpdateCoordinator(DataUpdateCoordinator):
         self.property_id = property_id
         self.collection_time = collection_time
         self.url = BASE_URL.format(property_id)
-        self.proxy_url = proxy_url.strip() if proxy_url else ""
-        self.proxy_token = proxy_token.strip() if proxy_token else ""
+        self.socks5_url = socks5_url.strip() if socks5_url else ""
+        self.socks5_username = socks5_username.strip() if socks5_username else ""
+        self.socks5_password = socks5_password
         self._store = Store(
             hass,
             STORAGE_VERSION,
@@ -251,23 +256,24 @@ class AucklandCouncilDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _fetch_collection_data(self) -> dict[str, Any]:
         """Fetch collection data from Auckland Council website (direct or via proxy)."""
-        session = async_get_clientsession(self.hass)
+        if self.socks5_url:
+            host, port = parse_socks5_url(self.socks5_url)
+            connector = ProxyConnector(
+                proxy_type=ProxyType.SOCKS5,
+                host=host,
+                port=port,
+                username=self.socks5_username or None,
+                password=self.socks5_password or None,
+                rdns=True,
+            )
+            async with ClientSession(connector=connector) as session:
+                return await self._fetch_with_session(session)
 
-        if self.proxy_url and self.proxy_token:
-            # Use the integration's custom fetch service, not a forward proxy.
-            from urllib.parse import quote
+        return await self._fetch_with_session(async_get_clientsession(self.hass))
 
-            fetch_url = f"{self.proxy_url}?url={quote(self.url, safe='')}"
-            headers = {
-                **REQUEST_HEADERS,
-                "X-Proxy-Token": self.proxy_token,
-            }
-            _LOGGER.debug("Fetching via proxy: %s", self.proxy_url)
-        else:
-            fetch_url = self.url
-            headers = REQUEST_HEADERS
-
-        async with session.get(fetch_url, headers=headers) as response:
+    async def _fetch_with_session(self, session: ClientSession) -> dict[str, Any]:
+        """Fetch and parse the collection page using the selected session."""
+        async with session.get(self.url, headers=REQUEST_HEADERS) as response:
             if response.status != 200:
                 raise UpdateFailed(f"HTTP {response.status} fetching collection data")
 

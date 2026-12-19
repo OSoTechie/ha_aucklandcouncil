@@ -12,8 +12,9 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.aucklandcouncil.const import (
     CONF_COLLECTION_TIME,
     CONF_PROPERTY_ID,
-    CONF_PROXY_TOKEN,
-    CONF_PROXY_URL,
+    CONF_SOCKS5_PASSWORD,
+    CONF_SOCKS5_URL,
+    CONF_SOCKS5_USERNAME,
     DOMAIN,
 )
 
@@ -23,21 +24,15 @@ from .const import PROPERTY_ID
 @pytest.mark.parametrize(
     ("category", "step"), [("config", "user"), ("options", "init")]
 )
-async def test_custom_proxy_guidance(
+async def test_socks5_proxy_guidance(
     hass: HomeAssistant, category: str, step: str
 ) -> None:
     translations = await async_get_translations(hass, "en", category, {DOMAIN})
     prefix = f"component.{DOMAIN}.{category}.step.{step}"
-    assert translations[f"{prefix}.data.proxy_url"] == "Custom proxy URL (optional)"
-    assert translations[f"{prefix}.data.proxy_token"].startswith("Custom proxy token")
+    assert translations[f"{prefix}.data.socks5_url"].startswith("SOCKS5 proxy URL")
     description = translations[f"{prefix}.description"]
-    assert "private proxy service built for this integration" in description
-    assert "No public proxy service is available." in description
-    assert "Standard HTTP/HTTPS forward proxies are not supported." in description
-    assert (
-        "Leave both fields blank to connect directly to Auckland Council."
-        in description
-    )
+    assert "Leave the proxy fields blank to connect directly" in description
+    assert "only to this integration" in description
 
 
 async def test_user_flow(hass: HomeAssistant) -> None:
@@ -55,8 +50,9 @@ async def test_user_flow(hass: HomeAssistant) -> None:
             {
                 CONF_PROPERTY_ID: PROPERTY_ID,
                 CONF_COLLECTION_TIME: "07:00",
-                CONF_PROXY_URL: " https://proxy.example ",
-                CONF_PROXY_TOKEN: " token ",
+                CONF_SOCKS5_URL: " socks5://proxy.example:1080 ",
+                CONF_SOCKS5_USERNAME: " user ",
+                CONF_SOCKS5_PASSWORD: "password",
             },
         )
         await hass.async_block_till_done()
@@ -65,8 +61,9 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     assert result["data"] == {
         CONF_PROPERTY_ID: PROPERTY_ID,
         CONF_COLLECTION_TIME: "07:00",
-        CONF_PROXY_URL: "https://proxy.example",
-        CONF_PROXY_TOKEN: "token",
+        CONF_SOCKS5_URL: "socks5://proxy.example:1080",
+        CONF_SOCKS5_USERNAME: "user",
+        CONF_SOCKS5_PASSWORD: "password",
     }
 
 
@@ -79,13 +76,40 @@ async def test_user_flow(hass: HomeAssistant) -> None:
             {CONF_COLLECTION_TIME: "invalid_time_format"},
         ),
         (
-            {CONF_PROXY_URL: "https://proxy.example"},
-            {CONF_PROXY_TOKEN: "proxy_token_required"},
+            {CONF_SOCKS5_URL: "http://proxy.example:1080"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
         ),
-        ({CONF_PROXY_TOKEN: "token"}, {CONF_PROXY_URL: "proxy_url_required"}),
         (
-            {CONF_PROXY_URL: "ftp://proxy.example", CONF_PROXY_TOKEN: "token"},
-            {CONF_PROXY_URL: "invalid_proxy_url"},
+            {CONF_SOCKS5_URL: "socks5://proxy.example"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://user:pass@proxy.example:1080"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://proxy.example:70000"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://proxy.example:1080/path"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://[invalid:1080"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
+        ),
+        (
+            {CONF_SOCKS5_USERNAME: "user", CONF_SOCKS5_PASSWORD: "pass"},
+            {CONF_SOCKS5_URL: "socks5_url_required"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://proxy:1080", CONF_SOCKS5_USERNAME: "user"},
+            {CONF_SOCKS5_PASSWORD: "socks5_password_required"},
+        ),
+        (
+            {CONF_SOCKS5_URL: "socks5://proxy:1080", CONF_SOCKS5_PASSWORD: "pass"},
+            {CONF_SOCKS5_USERNAME: "socks5_username_required"},
         ),
     ],
 )
@@ -125,15 +149,15 @@ async def test_options_flow(hass: HomeAssistant, config_entry: MockConfigEntry) 
         result["flow_id"],
         {
             CONF_COLLECTION_TIME: "08:30",
-            CONF_PROXY_URL: " https://proxy.example ",
-            CONF_PROXY_TOKEN: " token ",
+            CONF_SOCKS5_URL: " socks5://proxy.example:1080 ",
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert config_entry.options == {
         CONF_COLLECTION_TIME: "08:30",
-        CONF_PROXY_URL: "https://proxy.example",
-        CONF_PROXY_TOKEN: "token",
+        CONF_SOCKS5_URL: "socks5://proxy.example:1080",
+        CONF_SOCKS5_USERNAME: "",
+        CONF_SOCKS5_PASSWORD: "",
     }
 
 
@@ -142,13 +166,16 @@ async def test_options_flow(hass: HomeAssistant, config_entry: MockConfigEntry) 
     [
         ({CONF_COLLECTION_TIME: "bad"}, {CONF_COLLECTION_TIME: "invalid_time_format"}),
         (
-            {CONF_PROXY_URL: "https://proxy.example"},
-            {CONF_PROXY_TOKEN: "proxy_token_required"},
+            {CONF_SOCKS5_URL: "socks5://proxy:0"},
+            {CONF_SOCKS5_URL: "invalid_socks5_url"},
         ),
-        ({CONF_PROXY_TOKEN: "token"}, {CONF_PROXY_URL: "proxy_url_required"}),
         (
-            {CONF_PROXY_URL: "ftp://proxy.example", CONF_PROXY_TOKEN: "token"},
-            {CONF_PROXY_URL: "invalid_proxy_url"},
+            {CONF_SOCKS5_URL: "socks5://proxy:1080", CONF_SOCKS5_USERNAME: "user"},
+            {CONF_SOCKS5_PASSWORD: "socks5_password_required"},
+        ),
+        (
+            {CONF_SOCKS5_USERNAME: "user", CONF_SOCKS5_PASSWORD: "pass"},
+            {CONF_SOCKS5_URL: "socks5_url_required"},
         ),
     ],
 )

@@ -2,11 +2,11 @@
 
 from datetime import UTC, timedelta
 from typing import Any
-from unittest.mock import patch
-from urllib.parse import quote
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aiohttp import ClientConnectionError
+from aiohttp import ClientConnectionError, ClientSession
+from aiohttp_socks import ProxyConnector, ProxyType
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -163,20 +163,98 @@ async def test_update_failure(
         await coordinator._async_update_data()
 
 
-async def test_proxy_request(
+@pytest.mark.parametrize(("username", "password"), [("", ""), ("user", "password")])
+async def test_socks5_request(
     coordinator: AucklandCouncilDataUpdateCoordinator,
-    aioclient_mock: AiohttpClientMocker,
+    username: str,
+    password: str,
 ) -> None:
-    coordinator.proxy_url = "https://proxy.example"
-    coordinator.proxy_token = "secret-token"
-    url = f"{coordinator.proxy_url}?url={quote(coordinator.url, safe='')}"
-    aioclient_mock.get(url, text=load_fixture("collections.html"))
-    data = await coordinator._fetch_collection_data()
+    coordinator.socks5_url = "socks5://proxy.example:1080"
+    coordinator.socks5_username = username
+    coordinator.socks5_password = password
+    response = MagicMock(status=200)
+    response.text = AsyncMock(return_value=load_fixture("collections.html"))
+    response_context = MagicMock()
+    response_context.__aenter__.return_value = response
+    sessions = []
+
+    def create_session(connector: ProxyConnector) -> ClientSession:
+        session = ClientSession(connector=connector)
+        sessions.append(session)
+        return session
+
+    with (
+        patch(
+            "custom_components.aucklandcouncil.sensor.ProxyConnector",
+            wraps=ProxyConnector,
+        ) as connector,
+        patch(
+            "custom_components.aucklandcouncil.sensor.async_get_clientsession",
+            side_effect=AssertionError("Must not use the shared session"),
+        ),
+        patch(
+            "custom_components.aucklandcouncil.sensor.ClientSession",
+            side_effect=create_session,
+        ),
+        patch.object(ClientSession, "get", return_value=response_context) as get,
+    ):
+        data = await coordinator._fetch_collection_data()
     assert data["rubbish"] == NOW.replace(day=28, hour=7)
-    assert aioclient_mock.mock_calls[0][3] == {
-        **REQUEST_HEADERS,
-        "X-Proxy-Token": "secret-token",
-    }
+    assert sessions[0].closed
+    get.assert_called_once_with(coordinator.url, headers=REQUEST_HEADERS)
+    connector.assert_called_once_with(
+        proxy_type=ProxyType.SOCKS5,
+        host="proxy.example",
+        port=1080,
+        username=username or None,
+        password=password or None,
+        rdns=True,
+    )
+
+
+async def test_socks5_failure_does_not_fall_back_to_direct(
+    coordinator: AucklandCouncilDataUpdateCoordinator,
+) -> None:
+    coordinator.socks5_url = "socks5://proxy.example:1080"
+    with (
+        patch.object(
+            ClientSession, "get", side_effect=ClientConnectionError("offline")
+        ),
+        patch(
+            "custom_components.aucklandcouncil.sensor.async_get_clientsession",
+            side_effect=AssertionError("Must not use the shared session"),
+        ),
+        pytest.raises(ClientConnectionError, match="offline"),
+    ):
+        await coordinator._fetch_collection_data()
+
+
+async def test_migrate_custom_proxy_to_direct(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    entry = MockConfigEntry(
+        domain="aucklandcouncil",
+        version=1,
+        unique_id=PROPERTY_ID,
+        data={
+            "property_id": PROPERTY_ID,
+            "collection_time": "07:00",
+            "proxy_url": "https://proxy.example",
+            "proxy_token": "old-token",
+        },
+        options={"proxy_url": "https://other.example", "proxy_token": "old-token"},
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.get(
+        BASE_URL.format(PROPERTY_ID), text=load_fixture("collections.html")
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.version == 2
+    assert "proxy_url" not in entry.data
+    assert "proxy_token" not in entry.data
+    assert "proxy_url" not in entry.options
+    assert "proxy_token" not in entry.options
+    assert str(aioclient_mock.mock_calls[0][1]) == BASE_URL.format(PROPERTY_ID)
 
 
 async def test_options_reload(

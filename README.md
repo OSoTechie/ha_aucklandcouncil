@@ -57,6 +57,24 @@ Once installed you can use the following My button to setup the integration in y
 2. Enter your address
 3. The Property ID will be the Assessment Number (e.g. 12344153300)
 
+### Optional SOCKS5 Proxy
+
+In the integration setup or options, enter a SOCKS5 URL such as
+`socks5://192.168.1.10:1080`. Enter a username and password only if your proxy
+requires them. Leave all proxy fields blank for a direct connection. Only this
+integration's council requests use the proxy; DNS is resolved through the proxy.
+The proxy must be reachable from Home Assistant, and should be protected on a
+trusted private network. SOCKS5 does not encrypt proxy credentials or traffic
+between Home Assistant and the proxy.
+
+One option is the [warproxy](https://github.com/kingcc/warproxy) container
+(`ghcr.io/kingcc/warproxy`), which provides a SOCKS5 proxy through Cloudflare
+WARP. It was used for local connectivity testing, but access to the council
+website depends on the proxy's exit IP and the council's restrictions.
+
+The previous custom proxy is no longer supported. Existing configurations using
+it are migrated to a direct connection; configure SOCKS5 in the options if needed.
+
 <br>
 
 ## 🔧 Troubleshooting

@@ -10,15 +10,18 @@ import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
 
 from .const import (
     CONF_COLLECTION_TIME,
     CONF_PROPERTY_ID,
-    CONF_PROXY_TOKEN,
-    CONF_PROXY_URL,
+    CONF_SOCKS5_PASSWORD,
+    CONF_SOCKS5_URL,
+    CONF_SOCKS5_USERNAME,
     DEFAULT_COLLECTION_TIME,
     DEFAULT_NAME,
     DOMAIN,
+    parse_socks5_url,
     validate_property_id,
 )
 
@@ -28,16 +31,43 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_PROPERTY_ID): cv.string,
         vol.Optional(CONF_COLLECTION_TIME, default=DEFAULT_COLLECTION_TIME): cv.string,
-        vol.Optional(CONF_PROXY_URL, default=""): cv.string,
-        vol.Optional(CONF_PROXY_TOKEN, default=""): cv.string,
+        vol.Optional(CONF_SOCKS5_URL, default=""): cv.string,
+        vol.Optional(CONF_SOCKS5_USERNAME, default=""): cv.string,
+        vol.Optional(CONF_SOCKS5_PASSWORD, default=""): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
     }
 )
+
+
+def _validate_proxy_settings(user_input: dict[str, Any]) -> dict[str, str]:
+    """Normalize and validate SOCKS5 proxy settings."""
+    for key in (CONF_SOCKS5_URL, CONF_SOCKS5_USERNAME):
+        user_input[key] = user_input.get(key, "").strip()
+    user_input[CONF_SOCKS5_PASSWORD] = user_input.get(CONF_SOCKS5_PASSWORD, "")
+
+    socks5_url = user_input[CONF_SOCKS5_URL]
+    username = user_input[CONF_SOCKS5_USERNAME]
+    password = user_input[CONF_SOCKS5_PASSWORD]
+    errors = {}
+    if socks5_url:
+        try:
+            parse_socks5_url(socks5_url)
+        except ValueError:
+            errors[CONF_SOCKS5_URL] = "invalid_socks5_url"
+    elif username or password:
+        errors[CONF_SOCKS5_URL] = "socks5_url_required"
+    if username and not password:
+        errors[CONF_SOCKS5_PASSWORD] = "socks5_password_required"
+    if password and not username:
+        errors[CONF_SOCKS5_USERNAME] = "socks5_username_required"
+    return errors
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Auckland Council."""
 
-    VERSION = 1
+    VERSION = 2
 
     @staticmethod
     def async_get_options_flow(
@@ -61,8 +91,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         property_id = user_input[CONF_PROPERTY_ID]
         collection_time = user_input[CONF_COLLECTION_TIME]
-        proxy_url = user_input.get(CONF_PROXY_URL, "").strip()
-        proxy_token = user_input.get(CONF_PROXY_TOKEN, "").strip()
 
         # Validate property ID is numeric and between 5-15 digits
         if not validate_property_id(property_id):
@@ -72,15 +100,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not re.match(r"^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$", collection_time):
             errors[CONF_COLLECTION_TIME] = "invalid_time_format"
 
-        # Validate proxy: if one is set, both must be set
-        if proxy_url and not proxy_token:
-            errors[CONF_PROXY_TOKEN] = "proxy_token_required"
-        if proxy_token and not proxy_url:
-            errors[CONF_PROXY_URL] = "proxy_url_required"
-
-        # Validate proxy URL format
-        if proxy_url and not proxy_url.startswith(("https://", "http://")):
-            errors[CONF_PROXY_URL] = "invalid_proxy_url"
+        errors.update(_validate_proxy_settings(user_input))
 
         if not errors:
             # Check if already configured
@@ -92,8 +112,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data={
                     CONF_PROPERTY_ID: property_id,
                     CONF_COLLECTION_TIME: collection_time,
-                    CONF_PROXY_URL: proxy_url,
-                    CONF_PROXY_TOKEN: proxy_token,
+                    CONF_SOCKS5_URL: user_input[CONF_SOCKS5_URL],
+                    CONF_SOCKS5_USERNAME: user_input[CONF_SOCKS5_USERNAME],
+                    CONF_SOCKS5_PASSWORD: user_input[CONF_SOCKS5_PASSWORD],
                 },
             )
 
@@ -127,19 +148,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             if not re.match(r"^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$", collection_time):
                 errors[CONF_COLLECTION_TIME] = "invalid_time_format"
 
-            proxy_url = user_input.get(CONF_PROXY_URL, "").strip()
-            proxy_token = user_input.get(CONF_PROXY_TOKEN, "").strip()
-
-            if proxy_url and not proxy_token:
-                errors[CONF_PROXY_TOKEN] = "proxy_token_required"
-            if proxy_token and not proxy_url:
-                errors[CONF_PROXY_URL] = "proxy_url_required"
-            if proxy_url and not proxy_url.startswith(("https://", "http://")):
-                errors[CONF_PROXY_URL] = "invalid_proxy_url"
-
-            # Normalize: store trimmed values
-            user_input[CONF_PROXY_URL] = proxy_url
-            user_input[CONF_PROXY_TOKEN] = proxy_token
+            errors.update(_validate_proxy_settings(user_input))
 
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
@@ -169,18 +178,26 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     ),
                 ): cv.string,
                 vol.Optional(
-                    CONF_PROXY_URL,
+                    CONF_SOCKS5_URL,
                     default=self.config_entry.options.get(
-                        CONF_PROXY_URL,
-                        self.config_entry.data.get(CONF_PROXY_URL, ""),
+                        CONF_SOCKS5_URL, self.config_entry.data.get(CONF_SOCKS5_URL, "")
                     ),
                 ): cv.string,
                 vol.Optional(
-                    CONF_PROXY_TOKEN,
+                    CONF_SOCKS5_USERNAME,
                     default=self.config_entry.options.get(
-                        CONF_PROXY_TOKEN,
-                        self.config_entry.data.get(CONF_PROXY_TOKEN, ""),
+                        CONF_SOCKS5_USERNAME,
+                        self.config_entry.data.get(CONF_SOCKS5_USERNAME, ""),
                     ),
                 ): cv.string,
+                vol.Optional(
+                    CONF_SOCKS5_PASSWORD,
+                    default=self.config_entry.options.get(
+                        CONF_SOCKS5_PASSWORD,
+                        self.config_entry.data.get(CONF_SOCKS5_PASSWORD, ""),
+                    ),
+                ): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
             }
         )

@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026.12.20-beta] - 2026-12-20
+
+### Added
+- **SOCKS5 proxy support** — Configure an optional SOCKS5 proxy with optional username and password for council requests only. DNS is resolved through the proxy; a proxy failure does not fall back to a direct request.
+- **Suggested proxy container** — [warproxy](https://github.com/kingcc/warproxy) provides a SOCKS5 proxy through Cloudflare WARP and was used for local connectivity testing.
+
+### Changed
+- **Legacy custom proxy removed** — Existing configurations using the custom proxy are migrated to a direct connection. Configure a SOCKS5 proxy in the integration options if needed.
+
 ## [2026.12.19-beta] - 2026-12-19
 
 ### Changed

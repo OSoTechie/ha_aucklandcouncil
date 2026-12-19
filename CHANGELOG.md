@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026.12.19-beta] - 2026-12-19
+
+### Changed
+- **Council request headers** — Matched the shared headers to the successful browser fetch pattern, including `Accept: */*`, fetch metadata, and Chrome 159 client hints. Removed top-level navigation-only headers.
+
+### Added
+- **Fetch-header regression coverage** — Tests verify the fetch metadata and ensure cookies, Next.js route state, and request-specific tracing headers are not included.
+
 ## [2026.11.12] - 2026-11-12
 
 ### Fixed

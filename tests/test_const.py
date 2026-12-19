@@ -87,8 +87,8 @@ class TestRequestHeaders:
     def test_accept_header_present(self):
         assert "Accept" in REQUEST_HEADERS
 
-    def test_accept_header_includes_text_html(self):
-        assert "text/html" in REQUEST_HEADERS["Accept"]
+    def test_accept_header_matches_browser_fetch(self):
+        assert REQUEST_HEADERS["Accept"] == "*/*"
 
     def test_user_agent_present(self):
         assert "User-Agent" in REQUEST_HEADERS
@@ -113,8 +113,25 @@ class TestRequestHeaders:
         assert match is not None
         assert int(match.group(1)) >= 158
 
-    def test_browser_client_hints_and_navigation_headers_present(self):
-        """Auckland Council Fastly WAF rejects requests without Client Hints with 406."""
+    def test_browser_client_hints_and_fetch_headers_present(self):
+        """Match the browser fetch metadata used by the working council request."""
         assert "Accept-Language" in REQUEST_HEADERS
         assert "Sec-CH-UA" in REQUEST_HEADERS
-        assert "Sec-Fetch-Site" in REQUEST_HEADERS
+        assert REQUEST_HEADERS["Sec-Fetch-Dest"] == "empty"
+        assert REQUEST_HEADERS["Sec-Fetch-Mode"] == "cors"
+        assert REQUEST_HEADERS["Sec-Fetch-Site"] == "same-origin"
+
+    def test_session_specific_and_navigation_headers_are_omitted(self):
+        session_specific_headers = {
+            "Cookie",
+            "Next-Router-State-Tree",
+            "Next-Url",
+            "Priority",
+            "Referer",
+            "Request-Id",
+            "Rsc",
+            "Sec-Fetch-User",
+            "Traceparent",
+            "Upgrade-Insecure-Requests",
+        }
+        assert session_specific_headers.isdisjoint(REQUEST_HEADERS)
